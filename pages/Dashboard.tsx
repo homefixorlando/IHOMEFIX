@@ -7,18 +7,22 @@ import { ServiceOrder, ServiceStatus } from '../types';
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
   const [services, setServices] = useState<ServiceOrder[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
 
-  const loadServices = () => {
-    setServices(getServices());
+  const loadServices = async () => {
+    setIsLoading(true);
+    const data = await getServices();
+    setServices(data);
+    setIsLoading(false);
   };
 
   useEffect(() => {
     loadServices();
   }, []);
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (window.confirm("Tem certeza que deseja excluir esta Ordem de Serviço?")) {
-      deleteService(id);
+      await deleteService(id);
       loadServices(); // Refresh list immediately
     }
   };
@@ -53,14 +57,11 @@ const Dashboard: React.FC = () => {
       key={service.id} 
       className="relative block border-b last:border-b-0 border-gray-100 group hover:bg-gray-50 transition-colors"
     >
-      {/* Clickable Overlay for Navigation - Z-0 */}
       <div 
         className="absolute inset-0 cursor-pointer z-0" 
         onClick={() => handleRowClick(service.id)}
       ></div>
 
-      {/* Content Container - Z-10. pointer-events-none allows clicks to pass to overlay, 
-          but interactive children re-enable pointer-events */}
       <div className="relative z-10 p-4 pointer-events-none flex flex-col md:flex-row md:items-center justify-between gap-4">
         
         <div className="flex-1">
@@ -96,7 +97,6 @@ const Dashboard: React.FC = () => {
             </div>
             
             <div className="flex items-center gap-3">
-               {/* Delete Button - pointer-events-auto ensures it captures the click */}
                <button 
                 type="button"
                 onClick={(e) => {
@@ -117,6 +117,10 @@ const Dashboard: React.FC = () => {
     </div>
   );
 
+  if (isLoading) {
+    return <div className="p-10 text-center text-gray-500"><i className="fa-solid fa-circle-notch fa-spin text-2xl mb-2"></i><p>Carregando dados...</p></div>;
+  }
+
   return (
     <div className="space-y-8 pb-10">
       <div className="flex justify-between items-center">
@@ -126,7 +130,6 @@ const Dashboard: React.FC = () => {
         </Link>
       </div>
 
-      {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
           <div className="text-gray-500 text-xs font-semibold uppercase">Pendentes</div>
@@ -154,7 +157,6 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Active Service List */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
           <h2 className="font-bold text-gray-700 flex items-center gap-2">
@@ -174,7 +176,6 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
-      {/* Completed Service List */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden opacity-90">
         <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
           <h2 className="font-bold text-gray-700 flex items-center gap-2">

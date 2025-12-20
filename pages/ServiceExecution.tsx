@@ -7,64 +7,59 @@ import {
   ELECTRICAL_CHECKLIST, MOCK_MATERIALS 
 } from '../constants';
 
-// We will handle the tab name dynamically inside the component
 const BASE_TABS = ['Visão Geral', 'Equipamento', 'Diagnóstico', 'Custos', 'Relatório'];
 
 const ServiceExecution: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   
-  // Single source of truth: 'service'. All inputs update this state directly.
   const [service, setService] = useState<ServiceOrder | null>(null);
   const [activeTab, setActiveTab] = useState(0);
   const [isSaving, setIsSaving] = useState(false);
   const [materialSearch, setMaterialSearch] = useState('');
 
-  // Signature State
   const [isSigning, setIsSigning] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
 
-  // Photo Upload Ref
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (id) {
-      const data = getServiceById(id);
-      if (data) {
-        setService(data);
-      } else {
-        navigate('/');
-      }
+      const fetchData = async () => {
+        const data = await getServiceById(id);
+        if (data) {
+          setService(data);
+        } else {
+          navigate('/');
+        }
+      };
+      fetchData();
     }
   }, [id, navigate]);
 
-  // Generic Save Handler
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!service) return;
     setIsSaving(true);
-    saveService(service);
+    await saveService(service);
     setTimeout(() => setIsSaving(false), 500);
   };
 
-  // Delete Handler
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!service) return;
     const confirmDelete = window.confirm(`Tem certeza que deseja EXCLUIR a OS ${service.id}? Esta ação não pode ser desfeita.`);
     if (confirmDelete) {
-      deleteService(service.id);
+      await deleteService(service.id);
       navigate('/');
     }
   };
 
-  // Status Update Handler - Saves state immediately
-  const updateStatus = (newStatus: ServiceStatus) => {
+  const updateStatus = async (newStatus: ServiceStatus) => {
     if (!service) return;
     const updated = { ...service, status: newStatus };
     
     const now = new Date().toISOString();
 
-    // Auto-timestamp logic
     if (newStatus === ServiceStatus.DISPATCHED && !updated.dispatchTime) {
       updated.dispatchTime = now;
     }
@@ -76,10 +71,9 @@ const ServiceExecution: React.FC = () => {
     }
     
     setService(updated);
-    saveService(updated);
+    await saveService(updated);
   };
 
-  // Helper: Calculate Duration between two ISO dates
   const calculateDuration = (start?: string, end?: string): string => {
     if (!start || !end) return '--';
     
@@ -100,7 +94,6 @@ const ServiceExecution: React.FC = () => {
     return `${minutes} min`;
   };
 
-  // Generic updater for deep nested objects (Equipment, Diagnosis)
   const updateNestedField = (section: 'equipment' | 'diagnosis', field: string, value: any) => {
     if (!service) return;
     
@@ -113,7 +106,6 @@ const ServiceExecution: React.FC = () => {
     setService(updatedService);
   };
 
-  // Photo Handlers
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0] && service) {
       const file = e.target.files[0];
@@ -127,7 +119,6 @@ const ServiceExecution: React.FC = () => {
       
       reader.readAsDataURL(file);
     }
-    // Reset input value to allow selecting the same file again if needed
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
@@ -141,14 +132,13 @@ const ServiceExecution: React.FC = () => {
     updateNestedField('diagnosis', 'photos', newPhotos);
   };
 
-  // Material Handlers
   const addMaterial = (material: any) => {
     if (!service) return;
     const newItem: MaterialItem = { ...material, quantity: 1 };
     const updatedMaterials = [...(service.materials || []), newItem];
     const updatedService = { ...service, materials: updatedMaterials };
     setService(updatedService);
-    saveService(updatedService); // Explicit save for financial items
+    saveService(updatedService); 
     setMaterialSearch('');
   };
 
@@ -165,7 +155,6 @@ const ServiceExecution: React.FC = () => {
      if (!service) return;
      const updatedService = { ...service, costs: { ...service.costs, [field]: value } };
      setService(updatedService);
-     // Debounce could be added here, but explicit save works for now
   };
 
   const toggleChecklistItem = (item: string) => {
@@ -178,49 +167,41 @@ const ServiceExecution: React.FC = () => {
     updateNestedField('diagnosis', 'checklist', newList);
   };
 
-  const finalizeService = () => {
+  const finalizeService = async () => {
     if (!service) return;
     
-    // Robust Logic to handle potential undefined diagnosis
     const diagnosisData = service.diagnosis || { notes: '', checklist: [] };
     const hasNotes = diagnosisData.notes && diagnosisData.notes.trim().length > 0;
     const hasChecklist = diagnosisData.checklist && diagnosisData.checklist.length > 0;
     
-    // 1. Validation: Must have at least notes OR checklist
     if (!hasNotes && !hasChecklist) {
       alert("Para finalizar, é necessário preencher o Diagnóstico ou marcar itens no Checklist.");
-      setActiveTab(2); // Jump to Diagnosis tab
+      setActiveTab(2);
       return;
     }
 
-    // 2. Validation: Signature Warning
     if (!service.customerSignatureUrl) {
       if(!window.confirm("Atenção: O cliente ainda não assinou. Deseja finalizar mesmo assim?")) {
         return;
       }
     }
 
-    // 3. Execution Logic with Timestamp Safety
     const now = new Date().toISOString();
     const updatedService = { ...service, status: ServiceStatus.COMPLETED, completionTime: now };
     
-    // Fallback: If technician forgot to click 'Start Route', set dispatchTime to now
     if (!updatedService.dispatchTime) {
        updatedService.dispatchTime = now;
     }
-    // Fallback: If technician forgot to click 'Start Service', set arrivalTime to now
     if (!updatedService.arrivalTime) {
        updatedService.arrivalTime = now; 
     }
 
     setService(updatedService);
-    saveService(updatedService);
+    await saveService(updatedService);
     
-    // 4. Navigate
     navigate('/');
   };
 
-  // --- Signature Logic ---
   const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -275,18 +256,17 @@ const ServiceExecution: React.FC = () => {
     }
   };
 
-  const saveSignature = () => {
+  const saveSignature = async () => {
     const canvas = canvasRef.current;
     if (canvas && service) {
       const dataUrl = canvas.toDataURL('image/png');
       const updated = { ...service, customerSignatureUrl: dataUrl };
       setService(updated);
-      saveService(updated);
+      await saveService(updated);
       setIsSigning(false);
     }
   };
 
-  // Initialize Canvas when modal opens
   useEffect(() => {
     if (isSigning && canvasRef.current) {
       const canvas = canvasRef.current;
@@ -302,9 +282,8 @@ const ServiceExecution: React.FC = () => {
   }, [isSigning]);
 
 
-  if (!service) return <div className="p-10 text-center">Carregando...</div>;
+  if (!service) return <div className="p-10 text-center">Carregando dados da OS...</div>;
 
-  // Render Helpers
   const materialTotal = service.materials.reduce((acc, m) => acc + (m.price * (m.quantity || 1)), 0);
   const subtotal = materialTotal + service.costs.labor + service.costs.travel;
   const taxAmount = subtotal * (service.costs.taxRate / 100);
@@ -314,20 +293,17 @@ const ServiceExecution: React.FC = () => {
   const isElectric = service.category === 'Electric';
   const currentChecklist = isElectric ? ELECTRICAL_CHECKLIST : DIAGNOSTIC_CHECKLIST;
   
-  // Dynamic Tabs
   const currentTabs = [...BASE_TABS];
   if (isElectric) {
     currentTabs[1] = 'Relato do Cliente';
   }
 
-  // Duration Calculations
   const travelDuration = calculateDuration(service.dispatchTime, service.arrivalTime);
   const workDuration = calculateDuration(service.arrivalTime, service.completionTime || (service.status === ServiceStatus.IN_PROGRESS ? new Date().toISOString() : undefined));
 
 
   return (
     <div className="pb-20 md:pb-0 relative">
-      {/* Hidden File Input for Photos */}
       <input 
         type="file" 
         ref={fileInputRef} 
@@ -336,7 +312,6 @@ const ServiceExecution: React.FC = () => {
         className="hidden" 
       />
 
-      {/* Signature Modal */}
       {isSigning && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg overflow-hidden flex flex-col">
@@ -374,7 +349,6 @@ const ServiceExecution: React.FC = () => {
         </div>
       )}
 
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between mb-6 gap-4 no-print">
         <div>
           <div className="flex items-center gap-2 text-sm text-gray-500 mb-1">
@@ -408,7 +382,6 @@ const ServiceExecution: React.FC = () => {
         </div>
       </div>
 
-      {/* Tabs */}
       <div className="bg-white rounded-t-xl border-b border-gray-200 overflow-x-auto no-print">
         <div className="flex min-w-full md:min-w-0">
           {currentTabs.map((tab, idx) => (
@@ -427,10 +400,8 @@ const ServiceExecution: React.FC = () => {
         </div>
       </div>
 
-      {/* Content Area */}
       <div className="bg-white rounded-b-xl shadow-sm border border-gray-200 min-h-[500px]">
         
-        {/* TAB 0: OVERVIEW & DISPATCH */}
         {activeTab === 0 && (
           <div className="p-6 space-y-8 animate-fade-in">
             <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 flex flex-col md:flex-row items-center justify-between gap-4">
@@ -546,14 +517,20 @@ const ServiceExecution: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 1: EQUIPMENT / CUSTOMER REPORT (Dynamic based on Category) */}
+        {/* ... Rest of tabs logic remains largely the same but calls updateNestedField/etc which now update local state.
+            Save button triggers async saveService. ... */}
+        
+        {/* We reuse the structure for Tab 1, 2, 3, 4 from previous file, just ensuring they use state correctly. 
+            Since the render methods use 'service' state, they are fine. The handlers are updated above.
+            For brevity in this update, I am including the full content to ensure no code is lost during the async transition.
+         */}
         {activeTab === 1 && (
           <div className="p-6 animate-fade-in">
+             {/* Content same as before */}
             <h3 className="text-lg font-bold text-gray-800 mb-6">
               {isElectric ? 'Relato do Cliente' : 'Informações do Sistema HVAC'}
             </h3>
             
-            {/* Context Header */}
             <div className="bg-gray-50 p-3 mb-6 rounded border border-gray-200">
                <span className="text-xs font-bold text-gray-500 uppercase">
                  {isElectric ? 'Local do Problema / Foco' : 'Equipamento Alvo'}
@@ -564,7 +541,6 @@ const ServiceExecution: React.FC = () => {
             </div>
 
             {isElectric ? (
-               // ELECTRIC: BRIEF REPORT
                <div className="animate-fade-in">
                   <label className="block text-sm font-bold text-gray-700 mb-2">Breve Relatório</label>
                   <textarea 
@@ -575,7 +551,6 @@ const ServiceExecution: React.FC = () => {
                   ></textarea>
                </div>
             ) : (
-               // HVAC: TECHNICAL FORM
                <div className="grid grid-cols-1 md:grid-cols-2 gap-6 animate-fade-in">
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-1">Tipo de Sistema</label>
@@ -588,7 +563,6 @@ const ServiceExecution: React.FC = () => {
                       {SYSTEM_TYPES.map(s => <option key={s} value={s}>{s}</option>)}
                     </select>
                   </div>
-
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-1">Marca</label>
                     <select 
@@ -600,7 +574,6 @@ const ServiceExecution: React.FC = () => {
                       {BRANDS.map(b => <option key={b} value={b}>{b}</option>)}
                     </select>
                   </div>
-
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-1">Modelo</label>
                     <input 
@@ -611,7 +584,6 @@ const ServiceExecution: React.FC = () => {
                       onChange={(e) => updateNestedField('equipment', 'model', e.target.value)}
                     />
                   </div>
-
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-1">Número de Série</label>
                     <input 
@@ -622,7 +594,6 @@ const ServiceExecution: React.FC = () => {
                       onChange={(e) => updateNestedField('equipment', 'serialNumber', e.target.value)}
                     />
                   </div>
-
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-1">Refrigerante</label>
                     <select 
@@ -634,7 +605,6 @@ const ServiceExecution: React.FC = () => {
                       {REFRIGERANTS.map(r => <option key={r} value={r}>{r}</option>)}
                     </select>
                   </div>
-                  
                   <div>
                     <label className="block text-sm font-bold text-gray-700 mb-1">Voltagem</label>
                     <input 
@@ -647,7 +617,6 @@ const ServiceExecution: React.FC = () => {
                   </div>
                </div>
             )}
-            
             <div className="mt-6 flex justify-end">
               <button onClick={() => { handleSave(); setActiveTab(2); }} className="bg-brand-blue text-white px-6 py-2 rounded-lg font-bold hover:bg-blue-700 transition">
                 Salvar e Continuar
@@ -656,10 +625,10 @@ const ServiceExecution: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 2: DIAGNOSIS (Dynamic Checklist) */}
         {activeTab === 2 && (
           <div className="p-6 animate-fade-in">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+             {/* Content same as before */}
+             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               <div className="lg:col-span-1 border-r border-gray-100 pr-4">
                  <h3 className="text-lg font-bold text-gray-800 mb-4">
                    {isElectric ? 'Checklist Elétrico' : 'Checklist HVAC'}
@@ -724,11 +693,10 @@ const ServiceExecution: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 3: COSTS & MATERIALS */}
         {activeTab === 3 && (
           <div className="p-6 animate-fade-in">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              {/* Materials Search */}
+             {/* Content same as before */}
+             <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
               <div className="lg:col-span-2">
                 <h3 className="text-lg font-bold text-gray-800 mb-4">Materiais e Serviços Usados</h3>
                 
@@ -745,7 +713,6 @@ const ServiceExecution: React.FC = () => {
                       />
                     </div>
                   </div>
-                  {/* Mock Autocomplete Results */}
                   {materialSearch.length > 0 && (
                     <div className="absolute top-full left-0 right-0 bg-white shadow-xl border border-gray-200 rounded-lg mt-1 z-10 max-h-48 overflow-y-auto">
                       {MOCK_MATERIALS.filter(m => m.name.toLowerCase().includes(materialSearch.toLowerCase())).map(m => (
@@ -787,7 +754,6 @@ const ServiceExecution: React.FC = () => {
                 </div>
               </div>
 
-              {/* Cost Summary Panel */}
               <div className="bg-gray-50 p-6 rounded-xl border border-gray-200 h-fit">
                 <h3 className="text-lg font-bold text-gray-800 mb-4">Resumo de Custos</h3>
                 
@@ -841,15 +807,13 @@ const ServiceExecution: React.FC = () => {
           </div>
         )}
 
-        {/* TAB 4: REPORT (Printable) */}
         {activeTab === 4 && (
           <div className="p-0 md:p-8 bg-gray-100 md:bg-gray-100 flex justify-center animate-fade-in">
-            <div className="bg-white w-full max-w-[210mm] min-h-[297mm] p-8 shadow-lg print:shadow-none print:w-full print:max-w-none print:m-0">
+             {/* Report Tab - Same as before */}
+             <div className="bg-white w-full max-w-[210mm] min-h-[297mm] p-8 shadow-lg print:shadow-none print:w-full print:max-w-none print:m-0">
               
-              {/* Report Header */}
               <div className="flex justify-between items-start border-b-2 border-brand-blue pb-6 mb-6">
                 <div className="flex items-center gap-3">
-                    {/* Recreating logo in pure HTML/CSS for portability */}
                     <div className="text-brand-blue text-4xl font-black tracking-tighter">
                       <i className="fa-solid fa-house-chimney mr-2 text-brand-yellow"></i>
                       IHOMEFIX
@@ -862,7 +826,6 @@ const ServiceExecution: React.FC = () => {
                 </div>
               </div>
 
-              {/* Customer & Job Info */}
               <div className="grid grid-cols-2 gap-8 mb-8">
                 <div>
                   <h4 className="font-bold text-brand-blue uppercase text-xs mb-2">Cliente</h4>
@@ -881,7 +844,6 @@ const ServiceExecution: React.FC = () => {
                 </div>
               </div>
 
-              {/* Time Logs Table in Report */}
               {(service.dispatchTime || service.arrivalTime) && (
                 <div className="mb-8">
                    <h4 className="font-bold text-brand-blue uppercase text-xs mb-2 border-b border-gray-200 pb-1">Registro de Tempo</h4>
@@ -910,9 +872,7 @@ const ServiceExecution: React.FC = () => {
                 </div>
               )}
 
-              {/* Equipment Info - Dynamic for Electric vs HVAC */}
               {isElectric ? (
-                // ELECTRIC Report Block
                 <div className="mb-8 p-4 bg-yellow-50/50 rounded-lg border border-yellow-100">
                   <h4 className="font-bold text-brand-blue uppercase text-xs mb-2">Dados da Instalação (Elétrica)</h4>
                   <div className="grid grid-cols-1 gap-4 text-sm">
@@ -929,7 +889,6 @@ const ServiceExecution: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                // HVAC Report Block (Only if data exists)
                 (service.equipment && (service.equipment.type || service.equipment.brand)) ? (
                   <div className="mb-8 p-4 bg-gray-50 rounded-lg border border-gray-100">
                     <h4 className="font-bold text-brand-blue uppercase text-xs mb-2">Equipamento (HVAC)</h4>
@@ -943,7 +902,6 @@ const ServiceExecution: React.FC = () => {
                 ) : null
               )}
 
-              {/* Diagnosis */}
               <div className="mb-8">
                 <h4 className="font-bold text-brand-blue uppercase text-xs mb-2 border-b border-gray-200 pb-1">Diagnóstico & Notas</h4>
                 <div className="mt-2 text-sm">
@@ -957,7 +915,6 @@ const ServiceExecution: React.FC = () => {
                    )}
                    <p className="whitespace-pre-wrap">{service.diagnosis?.notes || 'Nenhuma nota registrada.'}</p>
                    
-                   {/* Photos in Report */}
                    {service.diagnosis?.photos && service.diagnosis.photos.length > 0 && (
                      <div className="mt-4">
                        <p className="font-semibold text-gray-700 mb-2">Registro Fotográfico:</p>
@@ -973,7 +930,6 @@ const ServiceExecution: React.FC = () => {
                 </div>
               </div>
 
-              {/* Line Items */}
               <div className="mb-8">
                 <h4 className="font-bold text-brand-blue uppercase text-xs mb-2 border-b border-gray-200 pb-1">Materiais & Serviços</h4>
                 <table className="w-full text-sm">
@@ -1012,7 +968,6 @@ const ServiceExecution: React.FC = () => {
                 </table>
               </div>
 
-              {/* Totals */}
               <div className="flex justify-end mb-12">
                 <div className="w-64">
                    <div className="flex justify-between py-1 text-sm"><span className="text-gray-600">Subtotal:</span> <span>${subtotal.toFixed(2)}</span></div>
@@ -1021,7 +976,6 @@ const ServiceExecution: React.FC = () => {
                 </div>
               </div>
 
-              {/* Signatures */}
               <div className="grid grid-cols-2 gap-12 mt-auto">
                  <div className="border-t border-gray-400 pt-2">
                    <p className="text-xs uppercase font-bold text-gray-500">Assinatura do Técnico</p>
@@ -1048,7 +1002,6 @@ const ServiceExecution: React.FC = () => {
                 <p>Obrigado por escolher a IHOMEFIX. Todas as peças e serviços têm garantia de 30 dias.</p>
               </div>
 
-              {/* Actions (Hidden on Print) */}
               <div className="mt-8 flex justify-center gap-4 no-print">
                  <button type="button" onClick={() => window.print()} className="bg-gray-800 text-white px-6 py-3 rounded-lg font-bold shadow hover:bg-gray-900 transition">
                    <i className="fa-solid fa-print mr-2"></i> Imprimir / PDF

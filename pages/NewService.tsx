@@ -22,16 +22,14 @@ const NewService: React.FC = () => {
     phone: '',
     email: '',
     address: '',
-    type: ServiceType.MAINTENANCE, // Default changed from REPAIR
+    type: ServiceType.MAINTENANCE,
     priority: PriorityLevel.MEDIUM,
     date: getLocalISOString(),
     notes: '',
-    // Dynamic Fields
-    targetEquipment: '', // HVAC
-    locationDetail: ''   // Electric
+    targetEquipment: '',
+    locationDetail: ''
   });
 
-  // Filtered Service Types based on Category
   const getServiceTypes = () => {
     if (category === 'HVAC') {
       return [
@@ -56,7 +54,6 @@ const NewService: React.FC = () => {
 
   const handleCategoryChange = (newCat: ServiceCategory) => {
     setCategory(newCat);
-    // Reset Type to the first option of the new category to avoid mismatch
     if (newCat === 'HVAC') {
       setFormData(prev => ({ ...prev, type: ServiceType.MAINTENANCE }));
     } else {
@@ -64,30 +61,34 @@ const NewService: React.FC = () => {
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
 
-    const newService = createNewService({
-      category: category,
-      customer: {
-        name: formData.customerName,
-        phone: formData.phone,
-        email: formData.email,
-        address: formData.address
-      },
-      type: formData.type,
-      priority: formData.priority,
-      scheduledFor: formData.date,
-      notes: formData.notes,
-      targetEquipment: category === 'HVAC' ? formData.targetEquipment : undefined,
-      locationDetail: category === 'Electric' ? formData.locationDetail : undefined
-    });
+    try {
+      const newService = await createNewService({
+        category: category,
+        customer: {
+          name: formData.customerName,
+          phone: formData.phone,
+          email: formData.email,
+          address: formData.address
+        },
+        type: formData.type,
+        priority: formData.priority,
+        scheduledFor: formData.date,
+        notes: formData.notes,
+        targetEquipment: category === 'HVAC' ? formData.targetEquipment : undefined,
+        locationDetail: category === 'Electric' ? formData.locationDetail : undefined
+      });
 
-    setTimeout(() => {
-      setLoading(false);
       navigate(`/service/${newService.id}`);
-    }, 800);
+    } catch (error) {
+      console.error(error);
+      alert("Erro ao criar serviço");
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -201,7 +202,6 @@ const NewService: React.FC = () => {
               </div>
             </div>
 
-            {/* Dynamic Fields based on Category */}
             {category === 'HVAC' && (
               <div className="animate-fade-in">
                  <label className="block text-sm font-medium text-gray-700 mb-1">Equipamento Afetado (Opcional)</label>
