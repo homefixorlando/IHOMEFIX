@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import StatusBadge from '../components/StatusBadge';
-import { getServices, deleteService } from '../services/mockService';
-import { ServiceOrder, ServiceStatus } from '../types';
+import { getServices } from '../services/mockService';
+import { ServiceOrder, ServiceStatus, PriorityLevel } from '../types';
 
 const Dashboard: React.FC = () => {
   const navigate = useNavigate();
@@ -19,13 +19,6 @@ const Dashboard: React.FC = () => {
   useEffect(() => {
     loadServices();
   }, []);
-
-  const handleDelete = async (id: string) => {
-    if (window.confirm("Tem certeza que deseja excluir esta Ordem de Serviço?")) {
-      await deleteService(id);
-      loadServices(); // Refresh list immediately
-    }
-  };
 
   const handleRowClick = (id: string) => {
     navigate(`/service/${id}`);
@@ -52,23 +45,39 @@ const Dashboard: React.FC = () => {
     return service.status !== ServiceStatus.CANCELED ? total + subtotal + tax : total;
   }, 0);
 
+  const getPriorityColor = (priority: string) => {
+    switch (priority) {
+      case PriorityLevel.LOW: return 'bg-gray-100 text-gray-600 border-gray-200';
+      case PriorityLevel.MEDIUM: return 'bg-blue-50 text-blue-600 border-blue-200';
+      case PriorityLevel.HIGH: return 'bg-orange-50 text-orange-600 border-orange-200';
+      case PriorityLevel.CRITICAL: return 'bg-red-50 text-red-600 border-red-200';
+      default: return 'bg-gray-100 text-gray-600 border-gray-200';
+    }
+  };
+
   const renderServiceCard = (service: ServiceOrder) => (
     <div 
       key={service.id} 
       className="relative block border-b last:border-b-0 border-gray-100 group hover:bg-gray-50 transition-colors"
     >
+      {/* Clickable Overlay for Navigation - Z-0 */}
       <div 
         className="absolute inset-0 cursor-pointer z-0" 
         onClick={() => handleRowClick(service.id)}
       ></div>
 
+      {/* Content Container - Z-10. pointer-events-none allows clicks to pass to overlay, 
+          but interactive children re-enable pointer-events */}
       <div className="relative z-10 p-4 pointer-events-none flex flex-col md:flex-row md:items-center justify-between gap-4">
         
         <div className="flex-1">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <span className="font-mono text-xs text-gray-500 font-bold">{service.id}</span>
             <StatusBadge status={service.status} />
             <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded border">{service.type}</span>
+            <span className={`text-xs px-2 py-0.5 rounded border font-medium ${getPriorityColor(service.priority)}`}>
+              {service.priority}
+            </span>
           </div>
           <h3 className="font-bold text-gray-900">{service.customer.name}</h3>
           <p className="text-sm text-gray-500 flex items-center gap-1 mt-1">
@@ -97,17 +106,6 @@ const Dashboard: React.FC = () => {
             </div>
             
             <div className="flex items-center gap-3">
-               <button 
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDelete(service.id);
-                }}
-                className="pointer-events-auto cursor-pointer text-gray-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-full transition-all z-20"
-                title="Excluir Ordem de Serviço"
-               >
-                 <i className="fa-solid fa-trash pointer-events-none"></i>
-               </button>
                <div className="text-gray-400">
                  <i className="fa-solid fa-chevron-right"></i>
                </div>
@@ -130,6 +128,7 @@ const Dashboard: React.FC = () => {
         </Link>
       </div>
 
+      {/* KPI Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl shadow-sm border border-gray-100">
           <div className="text-gray-500 text-xs font-semibold uppercase">Pendentes</div>
@@ -157,6 +156,7 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Active Service List */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
           <h2 className="font-bold text-gray-700 flex items-center gap-2">
@@ -176,6 +176,7 @@ const Dashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Completed Service List */}
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden opacity-90">
         <div className="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
           <h2 className="font-bold text-gray-700 flex items-center gap-2">
