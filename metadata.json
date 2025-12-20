@@ -1,0 +1,8 @@
+{
+  "name": "IHOMEFIX Operations",
+  "description": "Sistema de gestão operacional para serviços de HVAC, incluindo fluxo de técnicos, diagnósticos e relatórios financeiros.",
+  "requestFramePermissions": [
+    "camera",
+    "geolocation"
+  ]
+}
