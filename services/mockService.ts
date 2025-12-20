@@ -70,6 +70,12 @@ export const saveService = (service: ServiceOrder): void => {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(services));
 };
 
+export const deleteService = (id: string): void => {
+  const services = getServices();
+  const filteredServices = services.filter(s => s.id !== id);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(filteredServices));
+};
+
 export const createNewService = (data: Partial<ServiceOrder>): ServiceOrder => {
   const newService: ServiceOrder = {
     id: `OS-${Math.floor(1000 + Math.random() * 9000)}`,
