@@ -1,15 +1,32 @@
 import React, { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import StatusBadge from '../components/StatusBadge';
-import { getServices } from '../services/mockService';
+import { getServices, deleteService } from '../services/mockService';
 import { ServiceOrder, ServiceStatus } from '../types';
 
 const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
   const [services, setServices] = useState<ServiceOrder[]>([]);
 
-  useEffect(() => {
+  const loadServices = () => {
     setServices(getServices());
+  };
+
+  useEffect(() => {
+    loadServices();
   }, []);
+
+  const handleDelete = (id: string) => {
+    // Note: event handling is done in the button onClick to stop propagation
+    if (window.confirm("Tem certeza que deseja excluir esta Ordem de Serviço?")) {
+      deleteService(id);
+      loadServices(); // Refresh list immediately
+    }
+  };
+
+  const handleRowClick = (id: string) => {
+    navigate(`/service/${id}`);
+  };
 
   // Filter and Sort Logic
   const activeServices = services
@@ -19,7 +36,6 @@ const Dashboard: React.FC = () => {
   const completedServices = services
     .filter(s => s.status === ServiceStatus.COMPLETED)
     .sort((a, b) => {
-      // Sort by completion time if available, otherwise by scheduled date
       const timeA = a.completionTime ? new Date(a.completionTime).getTime() : new Date(a.scheduledFor).getTime();
       const timeB = b.completionTime ? new Date(b.completionTime).getTime() : new Date(b.scheduledFor).getTime();
       return timeB - timeA;
@@ -30,13 +46,24 @@ const Dashboard: React.FC = () => {
     const materialTotal = service.materials.reduce((acc, m) => acc + (m.price * (m.quantity || 1)), 0);
     const subtotal = materialTotal + service.costs.labor + service.costs.travel;
     const tax = subtotal * (service.costs.taxRate / 100);
-    // Only count non-canceled services
     return service.status !== ServiceStatus.CANCELED ? total + subtotal + tax : total;
   }, 0);
 
   const renderServiceCard = (service: ServiceOrder) => (
-    <Link key={service.id} to={`/service/${service.id}`} className="block p-4 hover:bg-gray-50 transition border-b last:border-b-0 border-gray-100">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div 
+      key={service.id} 
+      className="relative block border-b last:border-b-0 border-gray-100 group hover:bg-gray-50 transition-colors"
+    >
+      {/* Clickable Overlay for Navigation - Z-0 */}
+      <div 
+        className="absolute inset-0 cursor-pointer z-0" 
+        onClick={() => handleRowClick(service.id)}
+      ></div>
+
+      {/* Content Container - Z-10 to sit above overlay if needed, but we use pointer-events-none so clicks fall through to overlay,
+          EXCEPT for interactive children which set pointer-events-auto */}
+      <div className="relative z-10 p-4 pointer-events-none flex flex-col md:flex-row md:items-center justify-between gap-4">
+        
         <div className="flex-1">
           <div className="flex items-center gap-2 mb-1">
             <span className="font-mono text-xs text-gray-500 font-bold">{service.id}</span>
@@ -68,12 +95,27 @@ const Dashboard: React.FC = () => {
                 }
               </div>
             </div>
-            <div className="text-gray-400">
-              <i className="fa-solid fa-chevron-right"></i>
+            
+            <div className="flex items-center gap-3">
+               {/* Delete Button - Needs pointer-events-auto to capture clicks */}
+               <button 
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDelete(service.id);
+                }}
+                className="pointer-events-auto cursor-pointer text-gray-300 hover:text-red-500 hover:bg-red-50 p-2 rounded-full transition-all z-20"
+                title="Excluir Ordem de Serviço"
+               >
+                 <i className="fa-solid fa-trash pointer-events-none"></i>
+               </button>
+               <div className="text-gray-400">
+                 <i className="fa-solid fa-chevron-right"></i>
+               </div>
             </div>
         </div>
       </div>
-    </Link>
+    </div>
   );
 
   return (

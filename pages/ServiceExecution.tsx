@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getServiceById, saveService } from '../services/mockService';
+import { getServiceById, saveService, deleteService } from '../services/mockService';
 import { ServiceOrder, ServiceStatus, MaterialItem, Equipment, Diagnosis } from '../types';
 import { 
   SYSTEM_TYPES, BRANDS, REFRIGERANTS, DIAGNOSTIC_CHECKLIST, 
@@ -45,6 +45,16 @@ const ServiceExecution: React.FC = () => {
     setIsSaving(true);
     saveService(service);
     setTimeout(() => setIsSaving(false), 500);
+  };
+
+  // Delete Handler
+  const handleDelete = () => {
+    if (!service) return;
+    const confirmDelete = window.confirm(`Tem certeza que deseja EXCLUIR a OS ${service.id}? Esta ação não pode ser desfeita.`);
+    if (confirmDelete) {
+      deleteService(service.id);
+      navigate('/');
+    }
   };
 
   // Status Update Handler - Saves state immediately
@@ -382,7 +392,17 @@ const ServiceExecution: React.FC = () => {
         </div>
         <div className="flex items-center gap-2">
           {isSaving && <span className="text-sm text-green-600 font-medium animate-pulse">Salvo!</span>}
-          <button onClick={handleSave} className="bg-gray-800 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-700 transition-colors">
+          
+          <button 
+            type="button"
+            onClick={handleDelete} 
+            className="bg-white border border-red-200 text-red-500 px-4 py-2 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors shadow-sm"
+            title="Excluir Ordem de Serviço"
+          >
+            <i className="fa-solid fa-trash"></i>
+          </button>
+          
+          <button onClick={handleSave} className="bg-gray-800 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-700 transition-colors shadow-sm">
             <i className="fa-solid fa-floppy-disk mr-2"></i> Salvar
           </button>
         </div>
